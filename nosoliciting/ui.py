@@ -21,13 +21,23 @@ C = {
     "faint": "#5d6372", "accent": "#ff4757", "accent_hover": "#ff6371", "accent_off": "#4a2329",
     "ok": "#2fd27c", "warn": "#f5b041", "err": "#ff6b6b", "log_bg": "#101318",
 }
-BRAND = {"curseforge": ("#f16436", "C"), "modrinth": ("#1bd96a", "M"), "medal": ("#c6ff3f", "M")}
+# Brand colours (Simple Icons for CurseForge/Modrinth, Medal's own splash colour) and a fallback letter.
+BRAND = {"curseforge": ("#f16436", "C"), "modrinth": ("#00af5c", "M"), "medal": ("#cfff53", "M")}
+ICON_SIZES = (22, 33, 44)  # glyph PNGs for 100% / 150% / 200% display scaling
+SUGGEST_URL = f"https://github.com/{GITHUB_REPO}/issues/new?template=suggest-app.yml"
 FONT = "Segoe UI" if IS_WINDOWS else "DejaVu Sans"
 
 
 def resource(rel: str) -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     return base / rel
+
+
+def blend(fg: str, bg: str, amount: float) -> str:
+    """Mix `amount` of colour fg into bg (both #rrggbb)."""
+    a = [int(fg[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(bg[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x * amount + y * (1 - amount)):02x}" for x, y in zip(a, b))
 
 
 def round_rect(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
@@ -73,15 +83,49 @@ class BigButton(tk.Canvas):
                          fill="#ffffff" if self.enabled else "#b9a0a4")
 
 
+class PillButton(tk.Canvas):
+    """Small outlined secondary button."""
+
+    def __init__(self, master, text, command, font, scale):
+        self.text, self.command, self.font, self.s = text, command, font, scale
+        w = font.measure(text) + int(28 * scale)
+        h = int(28 * scale)
+        super().__init__(master, width=w, height=h, bg=C["bg"], highlightthickness=0, bd=0, cursor="hand2")
+        self.hover = False
+        self.bind("<Enter>", lambda e: self._set(True))
+        self.bind("<Leave>", lambda e: self._set(False))
+        self.bind("<ButtonRelease-1>", lambda e: self.command())
+        self._draw()
+
+    def _set(self, hover):
+        self.hover = hover
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        w, h = int(self["width"]), int(self["height"])
+        border = C["muted"] if self.hover else C["border"]
+        fill = C["card"] if self.hover else C["bg"]
+        round_rect(self, 1, 1, w - 1, h - 1, h // 2, fill=fill, outline=border, width=max(1, int(self.s)))
+        self.create_text(w / 2, h / 2, text=self.text, font=self.font, fill=C["text"] if self.hover else C["muted"])
+
+
 class AppCard(tk.Frame):
     def __init__(self, master, key, name, fonts, scale):
         super().__init__(master, bg=C["card"], highlightthickness=1, highlightbackground=C["border"])
         self.s, self.fonts = scale, fonts
-        color, letter = BRAND.get(key, ("#888", "?"))
-        badge = tk.Canvas(self, width=int(36 * scale), height=int(36 * scale), bg=C["card"], highlightthickness=0)
+        color, letter = BRAND.get(key, ("#888888", "?"))
         d = int(36 * scale)
-        round_rect(badge, 1, 1, d - 1, d - 1, int(9 * scale), fill=color, outline=color)
-        badge.create_text(d / 2, d / 2, text=letter, fill="#0d0f13", font=fonts["badge"])
+        badge = tk.Canvas(self, width=d, height=d, bg=C["card"], highlightthickness=0)
+        tile = blend(color, C["card"], 0.16)
+        round_rect(badge, 1, 1, d - 1, d - 1, int(9 * scale), fill=tile, outline=blend(color, C["card"], 0.32))
+        size = min(ICON_SIZES, key=lambda n: abs(n - 22 * scale))
+        png = resource(f"assets/apps/{key}-{size}.png")
+        if png.exists():
+            self.icon = tk.PhotoImage(file=str(png))  # keep a reference or Tk drops the image
+            badge.create_image(d / 2, d / 2, image=self.icon)
+        else:
+            badge.create_text(d / 2, d / 2, text=letter, fill=color, font=fonts["badge"])
         badge.grid(row=0, column=0, rowspan=2, padx=(int(14 * scale), int(12 * scale)), pady=int(12 * scale))
         tk.Label(self, text=name, bg=C["card"], fg=C["text"], font=fonts["card_title"], anchor="w").grid(
             row=0, column=1, sticky="sw", pady=(int(10 * scale), 0))
@@ -138,7 +182,7 @@ class App:
         s = self.s
         self.root.title(APP_NAME)
         self.root.configure(bg=C["bg"])
-        self.root.minsize(int(460 * s), int(560 * s))
+        self.root.minsize(int(480 * s), int(560 * s))
         icon = resource("assets/icon.ico")
         if IS_WINDOWS and icon.exists():
             try:
@@ -159,7 +203,7 @@ class App:
         }
         self._build()
         self.root.update_idletasks()
-        w, h = int(500 * s), int(640 * s)
+        w, h = int(520 * s), int(660 * s)
         x = (self.root.winfo_screenwidth() - w) // 2
         y = (self.root.winfo_screenheight() - h) // 3
         self.root.geometry(f"{w}x{h}+{x}+{y}")
@@ -225,9 +269,11 @@ class App:
         self.update_label = tk.Label(foot, text=f"v{__version__}", bg=C["bg"], fg=C["faint"], font=f["small"],
                                      cursor="arrow")
         self.update_label.pack(side="left")
+        self.suggest = PillButton(foot, "+  Suggest an App", self.on_suggest, f["small"], s)
+        self.suggest.pack(side="right")
         self.restore_link = tk.Label(foot, text="Restore originals", bg=C["bg"], fg=C["faint"], font=f["link"],
                                      cursor="hand2")
-        self.restore_link.pack(side="right")
+        self.restore_link.pack(side="right", padx=(0, int(14 * s)))
         self.restore_link.bind("<Button-1>", lambda e: self.on_restore())
 
     # ----------------------------------------------------------------- helpers
@@ -275,6 +321,9 @@ class App:
     def on_remove(self):
         self._start("patch")
 
+    def on_suggest(self):
+        webbrowser.open(SUGGEST_URL)
+
     def on_restore(self):
         if self.busy or self.updating:
             return
@@ -315,6 +364,7 @@ class App:
     # ---------------------------------------------------------------- updates
 
     def _set_update(self, text, color=None, url=None):
+        text = text if len(text) <= 44 else text[:43] + "…"
         self.update_label.configure(text=text, fg=color or C["faint"], cursor="hand2" if url else "arrow")
         self.update_label.unbind("<Button-1>")
         if url:

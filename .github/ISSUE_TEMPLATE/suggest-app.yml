@@ -1,0 +1,57 @@
+name: Suggest an app
+description: Ask for NoSoliciting to remove the ads from another program
+title: "[App request] "
+labels: ["app request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Tell us which program is soliciting you and where the ads show up.
+        The more detail you give (screenshots help most), the faster it can be added.
+  - type: input
+    id: app
+    attributes:
+      label: App name
+      placeholder: e.g. Overwolf, Steam, Discord
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Website or download link
+      placeholder: https://
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of program is it?
+      options:
+        - Game launcher or mod manager
+        - Clipping, recording or streaming
+        - Chat or social
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: solicitation
+    attributes:
+      label: What should go?
+      options:
+        - label: Banner, sidebar or in-app ads
+        - label: Video ads, or ads before a download/export
+        - label: '"Upgrade to premium" pop-ups and upsells'
+        - label: Sponsored or promoted listings
+        - label: Something else (describe below)
+  - type: textarea
+    id: where
+    attributes:
+      label: Where do they show up?
+      description: Which screen, how often, and anything else that helps. Paste or drag screenshots here.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Usually in the app's settings or About screen. Optional.
