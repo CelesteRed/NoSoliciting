@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag like v1.2.3 and this builds NoSoliciting.exe and publishes the
+# GitHub release that installed copies auto-update from.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build tools
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Test
+        run: python -m unittest discover -s tests -t . -v
+
+      - name: Build
+        run: python build.py --version "${{ github.ref_name }}"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "${{ github.ref_name }}"
+          dist/NoSoliciting.exe dist/NoSoliciting.exe.sha256
+          --title "NoSoliciting ${{ github.ref_name }}"
+          --generate-notes
