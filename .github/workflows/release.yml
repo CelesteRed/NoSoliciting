@@ -2,9 +2,11 @@ name: Release
 
 # Push a tag like v1.2.3 and this builds NoSoliciting.exe and publishes the
 # GitHub release that installed copies auto-update from.
+# Running it by hand (Actions -> Release -> Run workflow) only tests and builds.
 on:
   push:
     tags: ["v*.*.*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -13,9 +15,9 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -26,9 +28,10 @@ jobs:
         run: python -m unittest discover -s tests -t . -v
 
       - name: Build
-        run: python build.py --version "${{ github.ref_name }}"
+        run: python build.py ${{ startsWith(github.ref, 'refs/tags/') && format('--version {0}', github.ref_name) || '' }}
 
       - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
